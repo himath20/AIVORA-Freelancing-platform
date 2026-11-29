@@ -1,136 +1,325 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Card } from "@/components/ui/Card";
-import { assignments } from "@/lib/data";
-import { formatCurrency } from "@/lib/utils";
-import { CheckCircle, Clock, AlertTriangle } from "lucide-react";
+import { apiRequest } from "@/lib/api";
+import { formatCurrency, formatDate } from "@/lib/utils";
+import { Clock, Save } from "lucide-react";
+
+interface Assignment {
+  assignment_id: number;
+  project_id: number;
+  agreed_amount: number;
+  start_date: string | null;
+  end_date: string | null;
+  progress_pct: number;
+  status: string;
+  project_title: string;
+  description: string;
+  deadline: string | null;
+  client_name: string;
+}
+
+interface AssignmentsResponse {
+  message: string;
+  total: number;
+  assignments: Assignment[];
+}
+
+interface UpdateResponse {
+  message: string;
+  progress_pct: number;
+}
 
 export default function ProjectTrackingPage() {
-  const milestones = [
-    { label: "Project kickoff & requirements", done: true, date: "Jun 8" },
-    { label: "Architecture design & setup", done: true, date: "Jun 12" },
-    { label: "Core chatbot development", done: true, date: "Jun 20" },
-    { label: "NLP integration & training", done: false, date: "Jun 28", current: true },
-    { label: "Testing & QA", done: false, date: "Jul 3" },
-    { label: "Deployment & delivery", done: false, date: "Jul 7" },
-  ];
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [selectedAssignment, setSelectedAssignment] =
+    useState<Assignment | null>(null);
 
-  const myAssignment = assignments.find((a) => a.freelancerId === "f1" && a.status === "active");
+  const [progress, setProgress] = useState("0");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  async function loadAssignments() {
+    try {
+      setLoading(true);
+      setError("");
+
+      const token = localStorage.getItem("token");
+
+      if (!token) {
+        throw new Error("Please log in again.");
+      }
+
+      const response = await apiRequest<AssignmentsResponse>(
+        "/api/assignments/freelancer",
+        { token }
+      );
+
+      setAssignments(response.assignments);
+
+      if (response.assignments.length > 0) {
+        const current = response.assignments[0];
+
+        setSelectedAssignment(current);
+        setProgress(String(current.progress_pct ?? 0));
+      } else {
+        setSelectedAssignment(null);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load assignments."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadAssignments();
+  }, []);
+
+  async function handleProgressUpdate() {
+    try {
+      setSaving(true);
+      setError("");
+      setSuccess("");
+
+      if (!selectedAssignment) {
+        throw new Error("No assignment selected.");
+      }
+
+      const token = localStorage.getItem("token");
+
+      if (!token) {
+        throw new Error("Please log in again.");
+      }
+
+      const value = Number(progress);
+
+      if (
+        !Number.isInteger(value) ||
+        value < 0 ||
+        value > 100
+      ) {
+        throw new Error("Progress must be a whole number between 0 and 100.");
+      }
+
+      const result = await apiRequest<UpdateResponse>(
+        `/api/assignments/${selectedAssignment.assignment_id}/progress`,
+        {
+          method: "PUT",
+          token,
+          body: {
+            progress_pct: value,
+          },
+        }
+      );
+
+      setSuccess(result.message);
+
+      await loadAssignments();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to update progress."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <DashboardLayout variant="freelancer">
+        <div className="p-8 text-center">
+          Loading project tracking...
+        </div>
+      </DashboardLayout>
+    );
+  }
 
   return (
     <DashboardLayout variant="freelancer">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-gray-900">Project Tracking</h1>
-        <p className="text-gray-500 text-sm mt-1">Monitor your active project progress</p>
-      </div>
+      <div className="max-w-5xl mx-auto">
+        <div className="mb-8">
+          <h1 className="text-2xl font-bold text-gray-900">
+            Project Tracking
+          </h1>
+          <p className="text-gray-500 text-sm mt-1">
+            Monitor and update your active project progress.
+          </p>
+        </div>
 
-      {!myAssignment ? (
-        <Card className="text-center py-16">
-          <p className="text-gray-400">No active projects to track.</p>
-        </Card>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-6">
-            {/* Overview card */}
+        {error && (
+          <div className="mb-5 p-3 rounded-lg bg-red-50 text-red-700">
+            {error}
+          </div>
+        )}
+
+        {success && (
+          <div className="mb-5 p-3 rounded-lg bg-green-50 text-green-700">
+            {success}
+          </div>
+        )}
+
+        {assignments.length === 0 ? (
+          <Card className="text-center py-16">
+            <p className="text-gray-400">
+              No assignments available to track.
+            </p>
+          </Card>
+        ) : selectedAssignment ? (
+          <div className="space-y-6">
             <Card>
-              <div className="flex items-start justify-between mb-6">
+              <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 mb-6">
                 <div>
-                  <h2 className="text-xl font-bold text-gray-900">{myAssignment.projectTitle}</h2>
-                  <p className="text-sm text-gray-500 mt-1">Client: {myAssignment.clientName}</p>
+                  <h2 className="text-xl font-bold text-gray-900">
+                    {selectedAssignment.project_title}
+                  </h2>
+
+                  <p className="text-sm text-gray-500 mt-2">
+                    Client: {selectedAssignment.client_name}
+                  </p>
+
+                  <p className="text-sm text-gray-500 mt-1">
+                    Assignment ID: {selectedAssignment.assignment_id}
+                  </p>
                 </div>
-                <div className="text-right">
-                  <p className="text-2xl font-bold text-violet-700">{myAssignment.progress}%</p>
-                  <p className="text-xs text-gray-400">Complete</p>
+
+                <div className="text-left md:text-right">
+                  <p className="text-3xl font-bold text-violet-700">
+                    {selectedAssignment.progress_pct}%
+                  </p>
+                  <p className="text-sm text-gray-500">
+                    Complete
+                  </p>
+                  <span className="inline-block mt-2 text-sm font-medium text-blue-600 capitalize">
+                    {selectedAssignment.status.toLowerCase()}
+                  </span>
                 </div>
               </div>
-              <div className="h-3 bg-gray-100 rounded-full overflow-hidden mb-2">
+
+              <div className="h-3 bg-gray-100 rounded-full overflow-hidden mb-6">
                 <div
-                  className="h-full bg-gradient-to-r from-violet-500 to-violet-600 rounded-full"
-                  style={{ width: `${myAssignment.progress}%` }}
+                  className="h-full bg-gradient-to-r from-violet-500 to-violet-600 rounded-full transition-all duration-500"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.max(0, selectedAssignment.progress_pct)
+                    )}%`,
+                  }}
                 />
               </div>
-              <div className="flex justify-between text-xs text-gray-400 mt-1">
-                <span>Started {myAssignment.startDate}</span>
-                <span>Due {myAssignment.endDate}</span>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <p>
+                  <span className="text-gray-500">Agreed Amount:</span>{" "}
+                  <strong>
+                    {formatCurrency(
+                      Number(selectedAssignment.agreed_amount)
+                    )}
+                  </strong>
+                </p>
+
+                <p>
+                  <span className="text-gray-500">Start Date:</span>{" "}
+                  <strong>
+                    {selectedAssignment.start_date
+                      ? formatDate(selectedAssignment.start_date)
+                      : "Not started"}
+                  </strong>
+                </p>
+
+                <p>
+                  <span className="text-gray-500">End Date:</span>{" "}
+                  <strong>
+                    {selectedAssignment.end_date
+                      ? formatDate(selectedAssignment.end_date)
+                      : "Not set"}
+                  </strong>
+                </p>
+
+                <p>
+                  <span className="text-gray-500">Deadline:</span>{" "}
+                  <strong>
+                    {selectedAssignment.deadline
+                      ? formatDate(selectedAssignment.deadline)
+                      : "Not set"}
+                  </strong>
+                </p>
               </div>
             </Card>
 
-            {/* Milestones */}
             <Card>
-              <h2 className="font-semibold text-gray-900 mb-5">Project Milestones</h2>
-              <div className="space-y-4">
-                {milestones.map((m, i) => (
-                  <div key={i} className="flex items-start gap-4">
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
-                      m.done ? "bg-green-100" : m.current ? "bg-violet-100 ring-2 ring-violet-300" : "bg-gray-100"
-                    }`}>
-                      {m.done ? (
-                        <CheckCircle className="w-4 h-4 text-green-600" />
-                      ) : m.current ? (
-                        <Clock className="w-4 h-4 text-violet-600" />
-                      ) : (
-                        <div className="w-2 h-2 rounded-full bg-gray-300" />
-                      )}
-                    </div>
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between">
-                        <p className={`text-sm font-medium ${m.done ? "text-gray-700 line-through" : m.current ? "text-violet-700" : "text-gray-500"}`}>
-                          {m.label}
-                        </p>
-                        <span className={`text-xs ${m.done ? "text-green-600" : m.current ? "text-violet-600 font-semibold" : "text-gray-400"}`}>
-                          {m.date}
-                        </span>
-                      </div>
-                      {m.current && (
-                        <div className="mt-2 p-2.5 bg-violet-50 rounded-lg text-xs text-violet-700">
-                          ⚡ Currently in progress
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
+              <h3 className="font-semibold text-gray-900 mb-4">
+                Update Project Progress
+              </h3>
+
+              <p className="text-sm text-gray-500 mb-4">
+                Enter the current completion percentage.
+                The client will see the updated value in their dashboard.
+              </p>
+
+              <div className="flex flex-col sm:flex-row gap-3">
+                <div className="flex-1">
+                  <label
+                    htmlFor="progress"
+                    className="block text-sm font-medium mb-2"
+                  >
+                    Progress Percentage
+                  </label>
+
+                  <input
+                    id="progress"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={progress}
+                    onChange={(e) => setProgress(e.target.value)}
+                    className="w-full border rounded-lg p-3"
+                    disabled={saving}
+                  />
+                </div>
+
+                <div className="flex items-end">
+                  <button
+                    onClick={handleProgressUpdate}
+                    disabled={saving}
+                    className="nexora-btn-primary flex items-center justify-center gap-2 w-full sm:w-auto"
+                  >
+                    <Save className="w-4 h-4" />
+                    {saving ? "Saving..." : "Save Progress"}
+                  </button>
+                </div>
               </div>
+
+              {Number(progress) === 100 && (
+                <p className="mt-3 text-sm text-green-700">
+                  Setting progress to 100% will mark the assignment as completed.
+                </p>
+              )}
+            </Card>
+
+            <Card>
+              <h3 className="font-semibold text-gray-900 mb-3">
+                Assignment Description
+              </h3>
+
+              <p className="text-sm text-gray-600 whitespace-pre-wrap">
+                {selectedAssignment.description || "No description available."}
+              </p>
             </Card>
           </div>
-
-          {/* Side panel */}
-          <div className="space-y-5">
-            <Card>
-              <h3 className="font-semibold text-gray-900 mb-4 text-sm">Project Details</h3>
-              <div className="space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Budget</span>
-                  <span className="font-semibold">{formatCurrency(myAssignment.budget)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Start date</span>
-                  <span className="font-semibold">{myAssignment.startDate}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Deadline</span>
-                  <span className="font-semibold text-orange-600">{myAssignment.endDate}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Status</span>
-                  <span className="font-semibold text-blue-600 capitalize">{myAssignment.status}</span>
-                </div>
-              </div>
-            </Card>
-
-            <Card>
-              <h3 className="font-semibold text-gray-900 mb-3 text-sm">Quick Actions</h3>
-              <div className="space-y-2.5">
-                <button className="nexora-btn-primary w-full text-sm py-2.5">Log Progress Update</button>
-                <button className="nexora-btn-secondary w-full text-sm py-2.5">Message Client</button>
-                <button className="w-full flex items-center gap-2 text-orange-600 hover:text-orange-700 text-sm font-medium py-2 px-3 rounded-xl hover:bg-orange-50 transition-colors">
-                  <AlertTriangle className="w-4 h-4" /> Report Issue
-                </button>
-              </div>
-            </Card>
-          </div>
-        </div>
-      )}
+        ) : null}
+      </div>
     </DashboardLayout>
   );
 }

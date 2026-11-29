@@ -221,9 +221,73 @@ const getClientAssignments = async (req, res) => {
         });
     }
 };
+const updateAssignmentProgress = async (req, res) => {
+    try {
+        const freelancerId = req.user.userId;
+        const assignmentId = Number(req.params.assignmentId);
+        const progress = Number(req.body.progress_pct);
+
+        if (req.user.role !== 'freelancer') {
+            return res.status(403).json({
+                message: 'Only freelancers can update assignment progress.'
+            });
+        }
+
+        if (
+            !Number.isInteger(assignmentId) ||
+            assignmentId <= 0 ||
+            !Number.isInteger(progress) ||
+            progress < 0 ||
+            progress > 100
+        ) {
+            return res.status(400).json({
+                message: 'Invalid assignment ID or progress value.'
+            });
+        }
+
+        const request = new sql.Request();
+
+        request.input('assignmentId', sql.Int, assignmentId);
+        request.input('freelancerId', sql.Int, freelancerId);
+        request.input('progress', sql.Int, progress);
+
+        const result = await request.query(`
+            UPDATE dbo.project_assignment
+            SET
+                progress_pct = @progress,
+                status = CASE
+                    WHEN @progress = 100 THEN 'COMPLETED'
+                    ELSE 'ACTIVE'
+                END
+            WHERE assignment_id = @assignmentId
+              AND freelancer_id = @freelancerId;
+
+            SELECT @@ROWCOUNT AS affectedRows;
+        `);
+
+        if (result.recordset[0].affectedRows === 0) {
+            return res.status(404).json({
+                message: 'Assignment not found or access denied.'
+            });
+        }
+
+        return res.status(200).json({
+            message: 'Assignment progress updated successfully!',
+            progress_pct: progress
+        });
+
+    } catch (error) {
+        console.error('Update assignment progress error:', error);
+
+        return res.status(500).json({
+            message: 'Failed to update assignment progress.'
+        });
+    }
+};
 
 module.exports = {
     acceptProposal,
     getFreelancerAssignments,
-    getClientAssignments
+    getClientAssignments,
+    updateAssignmentProgress
 };

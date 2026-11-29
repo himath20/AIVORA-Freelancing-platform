@@ -232,8 +232,124 @@ const updatePaymentStatus = async (req, res) => {
         });
     }
 };
+// =====================================
+// GET ALL FREELANCER PAYMENTS
+// =====================================
+
+const getFreelancerPayments = async (req, res) => {
+    try {
+        if (req.user.role !== 'freelancer') {
+            return res.status(403).json({
+                message: 'Only freelancers can access their payments.'
+            });
+        }
+
+        const freelancerId = req.user.userId;
+        console.log('Freelancer payments request:', {
+    freelancerId,
+    role: req.user.role
+});
+
+        const request = new sql.Request();
+
+        request.input('freelancerId', sql.Int, freelancerId);
+
+        const result = await request.query(`
+            SELECT
+                pay.payment_id,
+                pay.assignment_id,
+                pay.amount,
+                pay.platform_fee,
+                pay.payment_method,
+                pay.payment_type,
+                pay.status,
+                pay.payment_date,
+                p.title AS project_title,
+                c.contact_person AS client_name
+            FROM dbo.payment pay
+            INNER JOIN dbo.project_assignment pa
+                ON pay.assignment_id = pa.assignment_id
+            INNER JOIN dbo.project p
+                ON pa.project_id = p.project_id
+            INNER JOIN dbo.client c
+                ON p.client_id = c.client_id
+            WHERE pa.freelancer_id = @freelancerId
+            ORDER BY pay.payment_date DESC
+        `);
+        console.log('Freelancer payment rows:', result.recordset.length);
+
+        return res.status(200).json({
+            message: 'Freelancer payments retrieved successfully!',
+            total: result.recordset.length,
+            payments: result.recordset
+        });
+
+    } catch (error) {
+        console.error('Get freelancer payments error:', error);
+
+        return res.status(500).json({
+            message: 'Failed to retrieve freelancer payments.'
+        });
+    }
+};
+// =====================================
+// GET ALL CLIENT PAYMENTS
+// =====================================
+
+const getClientPayments = async (req, res) => {
+    try {
+        if (req.user.role !== 'client') {
+            return res.status(403).json({
+                message: 'Only clients can access their payments.'
+            });
+        }
+
+        const clientId = req.user.userId;
+        const request = new sql.Request();
+
+        request.input('clientId', sql.Int, clientId);
+
+        const result = await request.query(`
+            SELECT
+                pay.payment_id,
+                pay.assignment_id,
+                pay.amount,
+                pay.platform_fee,
+                pay.payment_method,
+                pay.payment_type,
+                pay.status,
+                pay.payment_date,
+                p.title AS project_title,
+                f.full_name AS freelancer_name
+            FROM dbo.payment pay
+            INNER JOIN dbo.project_assignment pa
+                ON pay.assignment_id = pa.assignment_id
+            INNER JOIN dbo.project p
+                ON pa.project_id = p.project_id
+            INNER JOIN dbo.freelancer f
+                ON pa.freelancer_id = f.freelancer_id
+            WHERE p.client_id = @clientId
+            ORDER BY pay.payment_date DESC
+        `);
+
+        return res.status(200).json({
+            message: 'Client payments retrieved successfully!',
+            total: result.recordset.length,
+            payments: result.recordset
+        });
+
+    } catch (error) {
+        console.error('Get client payments error:', error);
+
+        return res.status(500).json({
+            message: 'Failed to retrieve client payments.'
+        });
+    }
+};
 module.exports = {
     createPayment,
     getAssignmentPayments,
+    getClientPayments,
+    getFreelancerPayments,
     updatePaymentStatus
 };

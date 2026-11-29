@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { apiRequest } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
-import { Star, CheckCircle } from "lucide-react";
+import { CheckCircle, XCircle } from "lucide-react";
 
 interface Project {
   project_id: number;
@@ -37,7 +37,7 @@ interface ProposalsResponse {
   proposals: Proposal[];
 }
 
-interface AcceptResponse {
+interface ProposalActionResponse {
   message: string;
 }
 
@@ -50,7 +50,9 @@ export default function ClientProposalsPage() {
 
   const [loading, setLoading] = useState(true);
   const [loadingProposals, setLoadingProposals] = useState(false);
+
   const [acceptingId, setAcceptingId] = useState<number | null>(null);
+  const [rejectingId, setRejectingId] = useState<number | null>(null);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -73,7 +75,6 @@ export default function ClientProposalsPage() {
         );
 
         setProjects(result.projects);
-        console.log("PROPOSALS PAGE PROJECTS:", result);
 
         const params = new URLSearchParams(window.location.search);
         const projectId = params.get("projectId");
@@ -161,7 +162,7 @@ export default function ClientProposalsPage() {
         return;
       }
 
-      const result = await apiRequest<AcceptResponse>(
+      const result = await apiRequest<ProposalActionResponse>(
         `/api/assignments/accept/${proposalId}`,
         {
           method: "PUT",
@@ -171,7 +172,61 @@ export default function ClientProposalsPage() {
 
       setSuccess(result.message);
 
-      // Refresh proposals after acceptance
+      const updated = await apiRequest<ProposalsResponse>(
+        `/api/proposals/${selectedProjectId}`,
+        { token }
+      );
+
+      setProposals(updated.proposals);
+
+      // Update project status in the local state
+      setProjects((previous) =>
+        previous.map((project) =>
+          project.project_id === Number(selectedProjectId)
+            ? { ...project, status: "IN_PROGRESS" }
+            : project
+        )
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to accept proposal."
+      );
+    } finally {
+      setAcceptingId(null);
+    }
+  };
+
+  // REJECT PROPOSAL
+
+  const handleReject = async (proposalId: number) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to reject this proposal? This action cannot be undone."
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setRejectingId(proposalId);
+      setError("");
+      setSuccess("");
+
+      const token = localStorage.getItem("token");
+
+      if (!token) {
+        router.push("/login");
+        return;
+      }
+
+      const result = await apiRequest<ProposalActionResponse>(
+        `/api/proposals/reject/${proposalId}`,
+        {
+          method: "PUT",
+          token,
+        }
+      );
+
+      setSuccess(result.message);
+
       const updated = await apiRequest<ProposalsResponse>(
         `/api/proposals/${selectedProjectId}`,
         { token }
@@ -180,10 +235,10 @@ export default function ClientProposalsPage() {
       setProposals(updated.proposals);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to accept proposal."
+        err instanceof Error ? err.message : "Failed to reject proposal."
       );
     } finally {
-      setAcceptingId(null);
+      setRejectingId(null);
     }
   };
 
@@ -248,7 +303,7 @@ export default function ClientProposalsPage() {
                 `/client/proposals?projectId=${e.target.value}`
               );
             }}
-            className="w-full rounded-lg border border-gray-300 p-3 outline-none focus:border-violet-500"
+            className="nexora-input w-full"
           >
             {projects.map((project) => (
               <option
@@ -262,124 +317,109 @@ export default function ClientProposalsPage() {
         )}
       </Card>
 
-      {selectedProject && (
-        <div className="mb-6">
-          <h2 className="text-lg font-semibold text-gray-900">
-            Proposals for: {selectedProject.title}
-          </h2>
-        </div>
-      )}
-
       {/* PROPOSAL LIST */}
 
       {loadingProposals ? (
-        <p className="py-10 text-center text-gray-500">
-          Loading proposals...
-        </p>
+        <Card>
+          <p className="text-center text-gray-500">
+            Loading proposals...
+          </p>
+        </Card>
       ) : proposals.length === 0 ? (
         <Card>
-          <div className="py-10 text-center">
-            <h2 className="mb-2 text-lg font-semibold text-gray-800">
-              No Proposals Yet
-            </h2>
-
-            <p className="text-sm text-gray-500">
-              Freelancers haven't submitted proposals for this project yet.
-            </p>
-          </div>
+          <p className="text-center text-gray-500">
+            No proposals have been submitted for this project yet.
+          </p>
         </Card>
       ) : (
         <div className="space-y-5">
-          {proposals.map((proposal) => {
-            const isAccepted = proposal.status === "ACCEPTED";
-            const isRejected = proposal.status === "REJECTED";
-
-            return (
-              <Card
-                key={proposal.proposal_id}
-                className={`transition-shadow hover:shadow-md ${
-                  isAccepted ? "border-green-200 bg-green-50/30" : ""
-                }`}
-              >
-                <div className="flex items-start gap-4">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-violet-100 text-lg font-bold text-violet-700">
-                    {proposal.full_name?.charAt(0).toUpperCase() || "F"}
-                  </div>
-
-                  <div className="flex-1">
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                      <div>
-                        <h3 className="font-semibold text-gray-900">
-                          {proposal.full_name}
-                        </h3>
-
-                        <p className="mt-1 text-xs text-gray-500">
-                          {proposal.email}
-                        </p>
-
-                        <p className="mt-1 text-xs text-gray-400">
-                          Submitted:{" "}
-                          {new Date(
-                            proposal.submitted_at
-                          ).toLocaleDateString()}
-                        </p>
-                      </div>
-
-                      <div className="text-right">
-                        <p className="text-2xl font-bold text-gray-900">
-                          {formatCurrency(Number(proposal.bid_amount))}
-                        </p>
-
-                        <p className="text-xs text-gray-400">
-                          in {proposal.estimated_days} days
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="mt-4 rounded-xl bg-gray-50 p-4">
-                      <h4 className="mb-2 text-sm font-semibold text-gray-700">
-                        Cover Letter
-                      </h4>
-
-                      <p className="whitespace-pre-wrap text-sm leading-relaxed text-gray-600">
-                        {proposal.cover_letter}
-                      </p>
-                    </div>
-
-                    <div className="mt-4 flex flex-wrap items-center gap-3">
-                      {isAccepted ? (
-                        <div className="flex items-center gap-2 text-sm font-medium text-green-600">
-                          <CheckCircle className="h-4 w-4" />
-                          Freelancer Selected — Assignment Created
-                        </div>
-                      ) : isRejected ? (
-                        <StatusBadge status="rejected" />
-                      ) : (
-                        <button
-                          onClick={() =>
-                            handleAccept(proposal.proposal_id)
-                          }
-                          disabled={
-                            acceptingId !== null ||
-                            selectedProject?.status !== "OPEN"
-                          }
-                          className="nexora-btn-primary flex items-center gap-1.5 px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <CheckCircle className="h-4 w-4" />
-
-                          {acceptingId === proposal.proposal_id
-                            ? "Accepting..."
-                            : "Accept Freelancer"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
+          {proposals.map((proposal) => (
+            <Card key={proposal.proposal_id}>
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold text-gray-900">
+                    {proposal.full_name}
+                  </h2>
+                  <p className="text-sm text-gray-500">
+                    {proposal.email}
+                  </p>
                 </div>
-              </Card>
-            );
-          })}
+
+                <StatusBadge status={proposal.status} />
+              </div>
+
+              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <p className="text-sm text-gray-500">Bid Amount</p>
+                  <p className="font-semibold">
+                    {formatCurrency(proposal.bid_amount)}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-sm text-gray-500">Estimated Duration</p>
+                  <p className="font-semibold">
+                    {proposal.estimated_days} days
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4">
+                <p className="mb-1 text-sm font-medium text-gray-700">
+                  Cover Letter
+                </p>
+                <p className="whitespace-pre-wrap text-sm text-gray-600">
+                  {proposal.cover_letter}
+                </p>
+              </div>
+
+              <p className="mt-3 text-xs text-gray-400">
+                Submitted: {new Date(proposal.submitted_at).toLocaleDateString()}
+              </p>
+
+              <div className="mt-5 flex flex-wrap gap-3">
+                {proposal.status === "SUBMITTED" && (
+                  <button
+                    onClick={() => handleAccept(proposal.proposal_id)}
+                    disabled={
+                      acceptingId !== null ||
+                      rejectingId !== null ||
+                      selectedProject?.status !== "OPEN"
+                    }
+                    className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <CheckCircle size={16} />
+                    {acceptingId === proposal.proposal_id
+                      ? "Accepting..."
+                      : "Accept Freelancer"}
+                  </button>
+                )}
+
+                <button
+                  onClick={() => handleReject(proposal.proposal_id)}
+                  disabled={
+                    proposal.status !== "SUBMITTED" ||
+                    acceptingId !== null ||
+                    rejectingId !== null ||
+                    selectedProject?.status !== "OPEN"
+                  }
+                  className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <XCircle size={16} />
+                  {rejectingId === proposal.proposal_id
+                    ? "Rejecting..."
+                    : proposal.status === "ACCEPTED"
+                    ? "Already Accepted"
+                    : proposal.status === "REJECTED"
+                    ? "Already Rejected"
+                    : "Reject Proposal"}
+                </button>
+              </div>
+            </Card>
+          ))}
         </div>
       )}
     </DashboardLayout>
   );
 }
+

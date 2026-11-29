@@ -165,7 +165,65 @@ const getFreelancerAssignments = async (req, res) => {
         });
     }
 };
+// =====================================
+// GET CLIENT ASSIGNMENTS
+// =====================================
+
+const getClientAssignments = async (req, res) => {
+    try {
+        const clientId = req.user.userId;
+
+        if (req.user.role !== 'client') {
+            return res.status(403).json({
+                message: 'Only clients can view their assignments.'
+            });
+        }
+
+        const request = new sql.Request();
+
+        request.input('clientId', sql.Int, clientId);
+
+        const result = await request.query(`
+            SELECT
+                pa.assignment_id,
+                pa.project_id,
+                pa.proposal_id,
+                pa.freelancer_id,
+                pa.agreed_amount,
+                pa.start_date,
+                pa.end_date,
+                pa.progress_pct,
+                pa.status,
+                pr.title AS project_title,
+                pr.description,
+                pr.deadline,
+                f.full_name AS freelancer_name
+            FROM dbo.project_assignment pa
+            INNER JOIN dbo.project pr
+                ON pa.project_id = pr.project_id
+            INNER JOIN dbo.freelancer f
+                ON pa.freelancer_id = f.freelancer_id
+            WHERE pr.client_id = @clientId
+            ORDER BY pa.start_date DESC
+        `);
+
+        return res.status(200).json({
+            message: 'Client assignments retrieved successfully!',
+            total: result.recordset.length,
+            assignments: result.recordset
+        });
+
+    } catch (error) {
+        console.error('Get client assignments error:', error);
+
+        return res.status(500).json({
+            message: 'Failed to retrieve client assignments.'
+        });
+    }
+};
+
 module.exports = {
     acceptProposal,
-    getFreelancerAssignments
+    getFreelancerAssignments,
+    getClientAssignments
 };

@@ -60,18 +60,21 @@ export default function SubmitProposalPage() {
         setProjects(result.projects);
 
         const params = new URLSearchParams(window.location.search);
-        const projectId = params.get("projectId");
+const projectId = params.get("projectId");
 
-        if (
-          projectId &&
-          result.projects.some(
-            (project) => project.project_id === Number(projectId)
-          )
-        ) {
-          setSelectedProjectId(projectId);
-        } else if (result.projects.length > 0) {
-          setSelectedProjectId(String(result.projects[0].project_id));
-        }
+if (projectId) {
+  const requestedProject = result.projects.find(
+    (project) => project.project_id === Number(projectId)
+  );
+
+  if (requestedProject) {
+    setSelectedProjectId(String(requestedProject.project_id));
+  } else {
+    setError("The selected project is not available. Please return to Browse Projects.");
+  }
+} else {
+  setError("Please select a project from Browse Projects.");
+}
       } catch (err) {
         setError(
           err instanceof Error ? err.message : "Failed to load projects."

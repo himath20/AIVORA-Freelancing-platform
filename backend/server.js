@@ -1,4 +1,4 @@
-
+﻿
 const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
@@ -21,6 +21,7 @@ const projectRequirementRoutes = require('./routes/projectRequirementRoutes');
 const projectSkillRoutes = require('./routes/projectSkillRoutes');
 const proposalRoutes = require('./routes/proposalRoutes');
 const assignmentRoutes = require('./routes/assignmentRoutes');
+const messageRoutes = require('./routes/messageRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const reviewRoutes = require('./routes/reviewRoutes');
 const complaintRoutes = require('./routes/complaintRoutes');
@@ -52,6 +53,7 @@ app.use('/api/project-requirements', projectRequirementRoutes);
 app.use('/api/project-skills', projectSkillRoutes);
 app.use('/api/proposals', proposalRoutes);
 app.use('/api/assignments', assignmentRoutes);
+app.use('/api/messages', messageRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/complaints', complaintRoutes);
@@ -78,3 +80,6 @@ connectDB();
 app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
 });
+
+
+

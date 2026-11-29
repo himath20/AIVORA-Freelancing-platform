@@ -168,8 +168,67 @@ const getFreelancerProposals = async (req, res) => {
         });
     }
 };
+// =====================================
+// REJECT PROPOSAL (CLIENT)
+// =====================================
+
+const rejectProposal = async (req, res) => {
+    try {
+        const clientId = req.user.userId;
+        const proposalId = Number(req.params.proposalId);
+
+        if (req.user.role !== 'client') {
+            return res.status(403).json({
+                message: 'Only clients can reject proposals.'
+            });
+        }
+
+        if (!Number.isInteger(proposalId) || proposalId <= 0) {
+            return res.status(400).json({
+                message: 'Invalid proposal ID.'
+            });
+        }
+
+        const request = new sql.Request();
+
+        request.input('proposalId', sql.Int, proposalId);
+        request.input('clientId', sql.Int, clientId);
+
+        const result = await request.query(`
+            UPDATE p
+            SET p.status = 'REJECTED'
+            FROM dbo.proposal p
+            INNER JOIN dbo.project pr
+                ON p.project_id = pr.project_id
+            WHERE p.proposal_id = @proposalId
+              AND pr.client_id = @clientId
+              AND p.status = 'SUBMITTED'
+              AND pr.status = 'OPEN';
+
+            SELECT @@ROWCOUNT AS affectedRows;
+        `);
+
+        if (result.recordset[0].affectedRows === 0) {
+            return res.status(404).json({
+                message: 'Proposal not found or cannot be rejected.'
+            });
+        }
+
+        return res.status(200).json({
+            message: 'Proposal rejected successfully!'
+        });
+
+    } catch (error) {
+        console.error('Reject proposal error:', error);
+
+        return res.status(500).json({
+            message: 'Failed to reject proposal.'
+        });
+    }
+};
 module.exports = {
     submitProposal,
     getProjectProposals,
-    getFreelancerProposals
+    getFreelancerProposals,
+    rejectProposal
 };

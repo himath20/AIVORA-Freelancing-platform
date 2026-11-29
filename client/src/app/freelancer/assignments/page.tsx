@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -139,7 +140,16 @@ export default function FreelancerAssignmentsPage() {
                   />
                 </div>
               </div>
+                            <div className="mt-5">
+                <Link
+                  href={`/freelancer/messages/${a.assignment_id}`}
+                  className="nexora-btn-primary inline-flex items-center gap-2 text-sm py-2 px-4"
+                >
+                  Message Client
+                </Link>
+              </div>
             </Card>
+            
           ))}
         </div>
       )}

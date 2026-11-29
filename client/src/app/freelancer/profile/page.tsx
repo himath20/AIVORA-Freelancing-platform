@@ -4,16 +4,16 @@ import { useEffect, useState } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Card } from "@/components/ui/Card";
 import { apiRequest } from "@/lib/api";
-import { Edit, Save, X, Building2, User, Mail, Phone, MapPin } from "lucide-react";
+import { Edit, Save, X, User, Mail, Phone, MapPin } from "lucide-react";
 
-interface ClientProfile {
-  client_id: number;
-  org_name: string;
-  contact_person: string;
+interface FreelancerProfile {
+  freelancer_id: number;
+  full_name: string;
   email: string;
   phone: string;
   country: string;
-  client_type: string;
+  bio: string;
+  hourly_rate: number;
   avg_rating: number;
   account_status: string;
   joined_date: string;
@@ -21,16 +21,22 @@ interface ClientProfile {
 
 interface ProfileResponse {
   message: string;
-  profile: ClientProfile;
+  profile: FreelancerProfile;
 }
 
-export default function ClientProfilePage() {
-  const [profile, setProfile] = useState<ClientProfile | null>(null);
+interface UpdateResponse {
+  message: string;
+}
+
+export default function FreelancerProfilePage() {
+  const [profile, setProfile] = useState<FreelancerProfile | null>(null);
+
   const [form, setForm] = useState({
-    org_name: "",
-    contact_person: "",
+    full_name: "",
     phone: "",
     country: "",
+    bio: "",
+    hourly_rate: "",
   });
 
   const [editing, setEditing] = useState(false);
@@ -56,14 +62,18 @@ export default function ClientProfilePage() {
       );
 
       setProfile(result.profile);
+
       setForm({
-        org_name: result.profile.org_name || "",
-        contact_person: result.profile.contact_person || "",
+        full_name: result.profile.full_name || "",
         phone: result.profile.phone || "",
         country: result.profile.country || "",
+        bio: result.profile.bio || "",
+        hourly_rate: result.profile.hourly_rate?.toString() || "",
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load profile.");
+      setError(
+        err instanceof Error ? err.message : "Failed to load profile."
+      );
     } finally {
       setLoading(false);
     }
@@ -74,7 +84,7 @@ export default function ClientProfilePage() {
   }, []);
 
   function handleChange(
-    e: React.ChangeEvent<HTMLInputElement>
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
   ) {
     setForm({
       ...form,
@@ -94,22 +104,39 @@ export default function ClientProfilePage() {
         throw new Error("Please log in again.");
       }
 
-      const result = await apiRequest<ProfileResponse>(
+      const hourlyRate = Number(form.hourly_rate);
+
+      if (
+        !form.full_name.trim() ||
+        !Number.isFinite(hourlyRate) ||
+        hourlyRate < 0
+      ) {
+        throw new Error("Please enter a valid name and hourly rate.");
+      }
+
+      const result = await apiRequest<UpdateResponse>(
         "/api/profile/me",
         {
           method: "PUT",
           token,
-          body: form,
+          body: {
+            full_name: form.full_name.trim(),
+            phone: form.phone,
+            country: form.country,
+            bio: form.bio,
+            hourly_rate: hourlyRate,
+          },
         }
       );
 
-      setProfile(result.profile);
       setEditing(false);
-      setSuccess("Profile updated successfully!");
+      setSuccess(result.message || "Profile updated successfully!");
 
       await loadProfile();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update profile.");
+      setError(
+        err instanceof Error ? err.message : "Failed to update profile."
+      );
     } finally {
       setSaving(false);
     }
@@ -118,35 +145,37 @@ export default function ClientProfilePage() {
   function handleCancel() {
     if (profile) {
       setForm({
-        org_name: profile.org_name || "",
-        contact_person: profile.contact_person || "",
+        full_name: profile.full_name || "",
         phone: profile.phone || "",
         country: profile.country || "",
+        bio: profile.bio || "",
+        hourly_rate: profile.hourly_rate?.toString() || "",
       });
     }
 
     setEditing(false);
     setError("");
+    setSuccess("");
   }
 
   if (loading) {
     return (
-      <DashboardLayout variant="client">
+      <DashboardLayout variant="freelancer">
         <div className="p-8 text-center">Loading profile...</div>
       </DashboardLayout>
     );
   }
 
   return (
-    <DashboardLayout variant="client">
+    <DashboardLayout variant="freelancer">
       <div className="max-w-4xl mx-auto">
         <div className="flex items-center justify-between mb-8">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">
-              Organization Profile
+              Freelancer Profile
             </h1>
             <p className="text-gray-500 text-sm mt-1">
-              Manage your organization's profile information.
+              Manage your freelancer profile information.
             </p>
           </div>
 
@@ -154,6 +183,7 @@ export default function ClientProfilePage() {
             <button
               onClick={() => {
                 setSuccess("");
+                setError("");
                 setEditing(true);
               }}
               className="nexora-btn-primary flex items-center gap-2"
@@ -201,15 +231,15 @@ export default function ClientProfilePage() {
             <Card className="mb-6">
               <div className="flex items-center gap-4 mb-6">
                 <div className="w-16 h-16 rounded-2xl bg-violet-100 flex items-center justify-center">
-                  <Building2 className="w-8 h-8 text-violet-600" />
+                  <User className="w-8 h-8 text-violet-600" />
                 </div>
 
                 <div>
                   <h2 className="text-xl font-bold text-gray-900">
-                    {profile.org_name}
+                    {profile.full_name}
                   </h2>
                   <p className="text-sm text-gray-500">
-                    Client ID: {profile.client_id}
+                    Freelancer ID: {profile.freelancer_id}
                   </p>
                   <p className="text-sm text-gray-500">
                     Account Status: {profile.account_status}
@@ -220,34 +250,15 @@ export default function ClientProfilePage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
                   <label className="block text-sm font-medium mb-2">
-                    Organization Name
+                    Full Name
                   </label>
-                  <div className="flex items-center gap-2">
-                    <Building2 className="w-4 h-4 text-gray-400" />
-                    <input
-                      name="org_name"
-                      value={form.org_name}
-                      onChange={handleChange}
-                      disabled={!editing}
-                      className="w-full border rounded-lg p-3 disabled:bg-gray-50"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium mb-2">
-                    Contact Person
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <User className="w-4 h-4 text-gray-400" />
-                    <input
-                      name="contact_person"
-                      value={form.contact_person}
-                      onChange={handleChange}
-                      disabled={!editing}
-                      className="w-full border rounded-lg p-3 disabled:bg-gray-50"
-                    />
-                  </div>
+                  <input
+                    name="full_name"
+                    value={form.full_name}
+                    onChange={handleChange}
+                    disabled={!editing}
+                    className="w-full border rounded-lg p-3 disabled:bg-gray-50"
+                  />
                 </div>
 
                 <div>
@@ -298,12 +309,31 @@ export default function ClientProfilePage() {
 
                 <div>
                   <label className="block text-sm font-medium mb-2">
-                    Client Type
+                    Hourly Rate
                   </label>
                   <input
-                    value={profile.client_type || ""}
-                    disabled
-                    className="w-full border rounded-lg p-3 bg-gray-50"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    name="hourly_rate"
+                    value={form.hourly_rate}
+                    onChange={handleChange}
+                    disabled={!editing}
+                    className="w-full border rounded-lg p-3 disabled:bg-gray-50"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium mb-2">
+                    Professional Bio
+                  </label>
+                  <textarea
+                    name="bio"
+                    value={form.bio}
+                    onChange={handleChange}
+                    disabled={!editing}
+                    rows={4}
+                    className="w-full border rounded-lg p-3 disabled:bg-gray-50"
                   />
                 </div>
               </div>
@@ -319,10 +349,12 @@ export default function ClientProfilePage() {
                   <span className="text-gray-500">Average Rating:</span>{" "}
                   {profile.avg_rating ?? "Not rated"}
                 </p>
+
                 <p>
                   <span className="text-gray-500">Account Status:</span>{" "}
                   {profile.account_status}
                 </p>
+
                 <p>
                   <span className="text-gray-500">Member Since:</span>{" "}
                   {profile.joined_date
@@ -332,6 +364,12 @@ export default function ClientProfilePage() {
               </div>
             </Card>
           </>
+        )}
+
+        {!profile && !error && (
+          <Card>
+            <p className="text-gray-500">No profile information found.</p>
+          </Card>
         )}
       </div>
     </DashboardLayout>

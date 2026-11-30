@@ -8,7 +8,7 @@ import {
   FileText, ClipboardList, FolderKanban, CreditCard,
   Star, Settings, HelpCircle, Rocket, ChevronDown,
   Users, BarChart3, Building2, TrendingUp,
-  MessageSquare, ListChecks, Home,
+  MessageSquare, ListChecks, Home, Bell,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +23,7 @@ interface NavItem {
 
 const freelancerNav: NavItem[] = [
   { label: "Dashboard", href: "/freelancer", icon: <LayoutDashboard className="w-4 h-4" /> },
+  { label: "Notifications", href: "/freelancer/notifications", icon: <Bell className="w-4 h-4" /> },
   { label: "My Profile", href: "/freelancer/profile", icon: <User className="w-4 h-4" /> },
   { label: "AI Skills", href: "/freelancer/skills", icon: <Zap className="w-4 h-4" /> },
   { label: "My Services", href: "/freelancer/services", icon: <Briefcase className="w-4 h-4" /> },
@@ -37,6 +38,7 @@ const freelancerNav: NavItem[] = [
 
 const clientNav: NavItem[] = [
   { label: "Dashboard", href: "/client", icon: <LayoutDashboard className="w-4 h-4" /> },
+  { label: "Notifications", href: "/client/notifications", icon: <Bell className="w-4 h-4" /> },
   { label: "Organization Profile", href: "/client/profile", icon: <Building2 className="w-4 h-4" /> },
   { label: "Create Project", href: "/client/create-project", icon: <FileText className="w-4 h-4" /> },
   { label: "Project Requirements", href: "/client/requirements", icon: <ListChecks className="w-4 h-4" /> },

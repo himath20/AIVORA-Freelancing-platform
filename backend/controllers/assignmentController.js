@@ -1,4 +1,5 @@
 const { sql } = require('../config/db');
+const { createNotification } = require('../utils/notificationHelper');
 
 // =====================================
 // ACCEPT PROPOSAL AND ASSIGN PROJECT
@@ -10,6 +11,12 @@ const acceptProposal = async (req, res) => {
     try {
         const clientId = req.user.userId;
         const proposalId = Number(req.params.proposalId);
+
+        if (!Number.isInteger(proposalId) || proposalId <= 0) {
+            return res.status(400).json({
+                message: 'Invalid proposal ID.'
+            });
+        }
 
         await transaction.begin();
 
@@ -31,7 +38,7 @@ const acceptProposal = async (req, res) => {
             WHERE p.proposal_id = @proposalId
               AND pr.client_id = @clientId
               AND p.status = 'SUBMITTED'
-              AND pr.status = 'OPEN'
+              AND pr.status = 'OPEN';
         `);
 
         if (result.recordset.length === 0) {
@@ -49,8 +56,11 @@ const acceptProposal = async (req, res) => {
         insertRequest.input('projectId', sql.Int, proposal.project_id);
         insertRequest.input('proposalId', sql.Int, proposal.proposal_id);
         insertRequest.input('freelancerId', sql.Int, proposal.freelancer_id);
-        insertRequest.input('agreedAmount', sql.Decimal(10, 2), proposal.bid_amount);
-        insertRequest.input('estimatedDays', sql.Int, proposal.estimated_days);
+        insertRequest.input(
+            'agreedAmount',
+            sql.Decimal(10, 2),
+            proposal.bid_amount
+        );
 
         await insertRequest.query(`
             INSERT INTO dbo.project_assignment
@@ -91,17 +101,25 @@ const acceptProposal = async (req, res) => {
 
         await transaction.commit();
 
+        // Notify the freelancer
+        await createNotification({
+            userId: proposal.freelancer_id,
+            userRole: 'freelancer',
+            title: 'Proposal Accepted',
+            message: 'Your proposal has been accepted. Your assignment is now active.',
+            notificationType: 'PROPOSAL_ACCEPTED',
+            relatedId: proposal.proposal_id
+        });
+
         return res.status(200).json({
             message: 'Proposal accepted and project assigned successfully!'
         });
 
     } catch (error) {
-        if (transaction._aborted !== true) {
-            try {
-                await transaction.rollback();
-            } catch (rollbackError) {
-                console.error('Rollback error:', rollbackError.message);
-            }
+        try {
+            await transaction.rollback();
+        } catch (rollbackError) {
+            console.error('Rollback error:', rollbackError.message);
         }
 
         console.error('Accept proposal error:', error);
@@ -111,6 +129,8 @@ const acceptProposal = async (req, res) => {
         });
     }
 };
+
+
 // =====================================
 // GET FREELANCER ASSIGNMENTS
 // =====================================
@@ -148,7 +168,7 @@ const getFreelancerAssignments = async (req, res) => {
             INNER JOIN dbo.client c
                 ON pr.client_id = c.client_id
             WHERE pa.freelancer_id = @freelancerId
-            ORDER BY pa.start_date DESC
+            ORDER BY pa.start_date DESC;
         `);
 
         return res.status(200).json({
@@ -165,6 +185,8 @@ const getFreelancerAssignments = async (req, res) => {
         });
     }
 };
+
+
 // =====================================
 // GET CLIENT ASSIGNMENTS
 // =====================================
@@ -187,8 +209,6 @@ const getClientAssignments = async (req, res) => {
             SELECT
                 pa.assignment_id,
                 pa.project_id,
-                pa.proposal_id,
-                pa.freelancer_id,
                 pa.agreed_amount,
                 pa.start_date,
                 pa.end_date,
@@ -204,7 +224,7 @@ const getClientAssignments = async (req, res) => {
             INNER JOIN dbo.freelancer f
                 ON pa.freelancer_id = f.freelancer_id
             WHERE pr.client_id = @clientId
-            ORDER BY pa.start_date DESC
+            ORDER BY pa.start_date DESC;
         `);
 
         return res.status(200).json({
@@ -221,6 +241,12 @@ const getClientAssignments = async (req, res) => {
         });
     }
 };
+
+
+// =====================================
+// UPDATE ASSIGNMENT PROGRESS
+// =====================================
+
 const updateAssignmentProgress = async (req, res) => {
     try {
         const freelancerId = req.user.userId;
@@ -252,24 +278,46 @@ const updateAssignmentProgress = async (req, res) => {
         request.input('progress', sql.Int, progress);
 
         const result = await request.query(`
-            UPDATE dbo.project_assignment
+            DECLARE @UpdatedAssignments TABLE (
+                assignment_id INT
+            );
+
+            UPDATE pa
             SET
                 progress_pct = @progress,
                 status = CASE
                     WHEN @progress = 100 THEN 'COMPLETED'
                     ELSE 'ACTIVE'
                 END
-            WHERE assignment_id = @assignmentId
-              AND freelancer_id = @freelancerId;
+            OUTPUT INSERTED.assignment_id
+                INTO @UpdatedAssignments
+            FROM dbo.project_assignment pa
+            WHERE pa.assignment_id = @assignmentId
+              AND pa.freelancer_id = @freelancerId;
 
-            SELECT @@ROWCOUNT AS affectedRows;
+            SELECT pr.client_id
+            FROM @UpdatedAssignments ua
+            INNER JOIN dbo.project_assignment pa
+                ON ua.assignment_id = pa.assignment_id
+            INNER JOIN dbo.project pr
+                ON pa.project_id = pr.project_id;
         `);
 
-        if (result.recordset[0].affectedRows === 0) {
+        if (result.recordset.length === 0) {
             return res.status(404).json({
                 message: 'Assignment not found or access denied.'
             });
         }
+
+        // Notify the client
+        await createNotification({
+            userId: result.recordset[0].client_id,
+            userRole: 'client',
+            title: 'Assignment Progress Updated',
+            message: `The freelancer updated assignment progress to ${progress}%.`,
+            notificationType: 'PROGRESS_UPDATED',
+            relatedId: assignmentId
+        });
 
         return res.status(200).json({
             message: 'Assignment progress updated successfully!',
@@ -284,6 +332,11 @@ const updateAssignmentProgress = async (req, res) => {
         });
     }
 };
+
+
+// =====================================
+// EXPORT CONTROLLERS
+// =====================================
 
 module.exports = {
     acceptProposal,

@@ -1,4 +1,5 @@
 const { sql } = require('../config/db');
+const { createNotification } = require('../utils/notificationHelper');
 
 // =====================================
 // SUBMIT PROPOSAL
@@ -15,13 +16,22 @@ const submitProposal = async (req, res) => {
             estimated_days
         } = req.body;
 
-        if (!cover_letter || !bid_amount || !estimated_days) {
+        if (
+            !Number.isInteger(projectId) ||
+            projectId <= 0 ||
+            !cover_letter ||
+            !bid_amount ||
+            !estimated_days
+        ) {
             return res.status(400).json({
                 message: 'Please provide all proposal details.'
             });
         }
 
-        if (Number(bid_amount) <= 0 || Number(estimated_days) <= 0) {
+        if (
+            Number(bid_amount) <= 0 ||
+            Number(estimated_days) <= 0
+        ) {
             return res.status(400).json({
                 message: 'Bid amount and estimated days must be positive.'
             });
@@ -55,7 +65,7 @@ const submitProposal = async (req, res) => {
                 @estimatedDays,
                 'SUBMITTED',
                 GETDATE()
-            )
+            );
         `);
 
         return res.status(201).json({
@@ -70,6 +80,8 @@ const submitProposal = async (req, res) => {
         });
     }
 };
+
+
 // =====================================
 // GET PROJECT PROPOSALS (CLIENT)
 // =====================================
@@ -78,6 +90,18 @@ const getProjectProposals = async (req, res) => {
     try {
         const clientId = req.user.userId;
         const projectId = Number(req.params.projectId);
+
+        if (req.user.role !== 'client') {
+            return res.status(403).json({
+                message: 'Only clients can view project proposals.'
+            });
+        }
+
+        if (!Number.isInteger(projectId) || projectId <= 0) {
+            return res.status(400).json({
+                message: 'Invalid project ID.'
+            });
+        }
 
         const request = new sql.Request();
 
@@ -89,25 +113,25 @@ const getProjectProposals = async (req, res) => {
                 p.proposal_id,
                 p.project_id,
                 p.freelancer_id,
-                f.full_name,
-                f.email,
                 p.cover_letter,
                 p.bid_amount,
                 p.estimated_days,
                 p.status,
-                p.submitted_at
+                p.submitted_at,
+                f.full_name AS freelancer_name
             FROM dbo.proposal p
-            INNER JOIN dbo.freelancer f
-                ON p.freelancer_id = f.freelancer_id
             INNER JOIN dbo.project pr
                 ON p.project_id = pr.project_id
+            INNER JOIN dbo.freelancer f
+                ON p.freelancer_id = f.freelancer_id
             WHERE p.project_id = @projectId
               AND pr.client_id = @clientId
-            ORDER BY p.submitted_at DESC
+            ORDER BY p.submitted_at DESC;
         `);
 
         return res.status(200).json({
             message: 'Project proposals retrieved successfully!',
+            total: result.recordset.length,
             proposals: result.recordset
         });
 
@@ -119,6 +143,8 @@ const getProjectProposals = async (req, res) => {
         });
     }
 };
+
+
 // =====================================
 // GET FREELANCER'S OWN PROPOSALS
 // =====================================
@@ -151,7 +177,7 @@ const getFreelancerProposals = async (req, res) => {
             INNER JOIN dbo.project pr
                 ON p.project_id = pr.project_id
             WHERE p.freelancer_id = @freelancerId
-            ORDER BY p.submitted_at DESC
+            ORDER BY p.submitted_at DESC;
         `);
 
         return res.status(200).json({
@@ -168,6 +194,8 @@ const getFreelancerProposals = async (req, res) => {
         });
     }
 };
+
+
 // =====================================
 // REJECT PROPOSAL (CLIENT)
 // =====================================
@@ -197,6 +225,7 @@ const rejectProposal = async (req, res) => {
         const result = await request.query(`
             UPDATE p
             SET p.status = 'REJECTED'
+            OUTPUT INSERTED.freelancer_id AS freelancer_id
             FROM dbo.proposal p
             INNER JOIN dbo.project pr
                 ON p.project_id = pr.project_id
@@ -204,15 +233,23 @@ const rejectProposal = async (req, res) => {
               AND pr.client_id = @clientId
               AND p.status = 'SUBMITTED'
               AND pr.status = 'OPEN';
-
-            SELECT @@ROWCOUNT AS affectedRows;
         `);
 
-        if (result.recordset[0].affectedRows === 0) {
+        if (result.recordset.length === 0) {
             return res.status(404).json({
                 message: 'Proposal not found or cannot be rejected.'
             });
         }
+
+        // Notify the freelancer
+        await createNotification({
+            userId: result.recordset[0].freelancer_id,
+            userRole: 'freelancer',
+            title: 'Proposal Rejected',
+            message: 'Your proposal was rejected by the client.',
+            notificationType: 'PROPOSAL_REJECTED',
+            relatedId: proposalId
+        });
 
         return res.status(200).json({
             message: 'Proposal rejected successfully!'
@@ -226,6 +263,12 @@ const rejectProposal = async (req, res) => {
         });
     }
 };
+
+
+// =====================================
+// EXPORT CONTROLLERS
+// =====================================
+
 module.exports = {
     submitProposal,
     getProjectProposals,

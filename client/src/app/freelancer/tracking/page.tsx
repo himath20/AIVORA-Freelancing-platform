@@ -169,7 +169,46 @@ export default function ProjectTrackingPage() {
           </div>
         )}
 
-        {assignments.length === 0 ? (
+        {assignments.length > 0 && (
+  <Card className="mb-6">
+    <label
+      htmlFor="assignmentSelect"
+      className="block text-sm font-medium text-gray-700 mb-2"
+    >
+      Select Project to Track
+    </label>
+
+    <select
+      id="assignmentSelect"
+      value={selectedAssignment?.assignment_id ?? ""}
+      onChange={(e) => {
+        const selected = assignments.find(
+          (assignment) =>
+            assignment.assignment_id === Number(e.target.value)
+        );
+
+        if (selected) {
+          setSelectedAssignment(selected);
+          setProgress(String(selected.progress_pct ?? 0));
+          setError("");
+          setSuccess("");
+        }
+      }}
+      className="w-full border rounded-lg p-3"
+    >
+      {assignments.map((assignment) => (
+        <option
+          key={assignment.assignment_id}
+          value={assignment.assignment_id}
+        >
+          {assignment.project_title}
+        </option>
+      ))}
+    </select>
+  </Card>
+)}
+
+{assignments.length === 0 ? (
           <Card className="text-center py-16">
             <p className="text-gray-400">
               No assignments available to track.

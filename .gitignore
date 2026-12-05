@@ -1,0 +1,29 @@
+**/node_modules/
+**/.env
+**/.env.*
+!.env.example
+
+# Next.js and generated files
+**/.next/
+**/out/
+**/dist/
+**/build/
+**/coverage/
+**/node_modules/
+
+# Logs and local secrets
+**/*.log
+**/AIVORA-admin-activation-codes.txt
+**/.vercel/
+
+# Local database dumps and build logs
+/AIFreelance_build_log*.sql
+/Aifreelancing12.sql
+
+# Local database scripts
+/database/*.sql
+
+# Private admin utility scripts
+/backend/generate-admin-activation-codes.js
+/backend/test-admin-password.js
+/backend/verify-admin-login.js
